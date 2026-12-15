@@ -6,6 +6,7 @@ use Illuminate\Console\Command;
 use Illuminate\Routing\Route as RouteInstance;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Str;
 use phpDocumentor\Reflection\DocBlockFactory;
 use ReflectionFunction;
 use ReflectionFunctionAbstract;
@@ -67,6 +68,12 @@ class GenerateApiCollection extends Command
             );
         }
 
+        $exclusionConfig = (array) config('api-toolkit.exclude', []);
+        $exclusions = [
+            'names' => (array) ($exclusionConfig['names'] ?? []),
+            'uris' => (array) ($exclusionConfig['uris'] ?? []),
+            'middleware' => (array) ($exclusionConfig['middleware'] ?? []),
+        ];
         $routes = collect(Route::getRoutes())->filter(function (RouteInstance $route) use ($prefix): bool {
             if ($prefix === '') {
                 return true;
@@ -75,7 +82,7 @@ class GenerateApiCollection extends Command
             $uri = trim($route->uri(), '/');
 
             return $uri === $prefix || str_starts_with($uri, $prefix . '/');
-        });
+        })->reject(fn (RouteInstance $route): bool => $this->shouldExcludeRoute($route, $exclusions));
 
         $items = [];
         $folders = [];
@@ -130,6 +137,36 @@ class GenerateApiCollection extends Command
             ],
             'item' => $items,
         ];
+    }
+
+    protected function shouldExcludeRoute(RouteInstance $route, array $exclusions): bool
+    {
+        if ($route->getName() !== null && $this->matchesAnyPattern($route->getName(), $exclusions['names'])) {
+            return true;
+        }
+
+        if ($this->matchesAnyPattern($route->uri(), $exclusions['uris'])) {
+            return true;
+        }
+
+        foreach ($route->gatherMiddleware() as $middleware) {
+            if ($this->matchesAnyPattern($middleware, $exclusions['middleware'])) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    protected function matchesAnyPattern(string $value, array $patterns): bool
+    {
+        foreach ($patterns as $pattern) {
+            if (is_string($pattern) && Str::is($pattern, $value)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     protected function getFolderName(RouteInstance $route, string $groupBy, string $prefix): ?string

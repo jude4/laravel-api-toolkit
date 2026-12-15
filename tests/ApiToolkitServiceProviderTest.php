@@ -22,6 +22,11 @@ class ApiToolkitServiceProviderTest extends TestCase
         $this->assertSame([], config('api-toolkit.route_files'));
         $this->assertSame('api', config('api-toolkit.prefix'));
         $this->assertSame('controller', config('api-toolkit.group_by'));
+        $this->assertSame([
+            'names' => [],
+            'uris' => [],
+            'middleware' => [],
+        ], config('api-toolkit.exclude'));
     }
 
     public function test_the_generate_command_is_registered(): void

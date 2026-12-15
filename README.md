@@ -10,6 +10,7 @@ ApiToolkit generates an importable Postman collection from your Laravel routes. 
 - Includes registered HTTP methods, except `HEAD`.
 - Reads `@urlParam`, `@queryParam`, and `@bodyParam` annotations from controller methods and route closures.
 - Groups generated requests into Postman folders by controller or URI prefix.
+- Can exclude routes by name, URI pattern, or middleware.
 - Uses FormRequest validation rules to generate sample request bodies.
 - Adds bearer authorization headers for routes using `auth` middleware.
 - Outputs a JSON file that can be directly imported into Postman.
@@ -51,6 +52,16 @@ php artisan vendor:publish --tag=api-toolkit-config
 The config contains `route_files` (additional files under `routes/` to load), `prefix` (the URI prefix to include), and `group_by` (how to organize requests into Postman folders). Set `prefix` to an empty string to include every registered route.
 
 `group_by` defaults to `controller`. Use `prefix` to group by the first URI segment after the configured prefix, such as `v1` or `v2`, or set it to `none` to keep a flat list. Closure routes grouped by controller use their first URI segment as a fallback.
+
+Use the `exclude` config to omit internal routes. Patterns use `*` as a wildcard, and a route is omitted if any configured name, URI, or middleware pattern matches:
+
+```php
+'exclude' => [
+    'names' => ['admin.*'],
+    'uris' => ['api/internal/*'],
+    'middleware' => ['auth:*'],
+],
+```
 
 ### Postman variables
 
