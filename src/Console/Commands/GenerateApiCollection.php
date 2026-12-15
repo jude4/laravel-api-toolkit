@@ -109,6 +109,11 @@ class GenerateApiCollection extends Command
                     'name' => $route->getName() ?: $route->uri(),
                     'request' => $request,
                 ];
+                $responses = $this->getResponseExamples($route, $request);
+
+                if ($responses !== []) {
+                    $item['response'] = $responses;
+                }
 
                 $folderName = $this->getFolderName($route, $groupBy, $prefix);
 
@@ -360,6 +365,102 @@ class GenerateApiCollection extends Command
                 'raw' => ['language' => 'json'],
             ],
         ];
+    }
+
+    protected function getResponseExamples(RouteInstance $route, array $originalRequest): array
+    {
+        $examples = $this->getDocumentedResponses($this->getRawDocComment($route));
+        $responses = [];
+
+        foreach ($examples as $example) {
+            $code = $example['code'];
+            $statusText = \Symfony\Component\HttpFoundation\Response::$statusTexts[$code] ?? 'Unknown';
+            $body = $example['body'];
+            $isJson = false;
+
+            if ($body !== '') {
+                try {
+                    $decodedBody = json_decode($body, true, 512, JSON_THROW_ON_ERROR);
+                    $body = json_encode(
+                        $decodedBody,
+                        JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR,
+                    );
+                    $isJson = true;
+                } catch (\JsonException) {
+                    // Keep non-JSON examples as plain text.
+                }
+            }
+
+            $responses[] = [
+                'name' => "{$code} {$statusText}",
+                'originalRequest' => $originalRequest,
+                'status' => "{$code} {$statusText}",
+                'code' => $code,
+                'header' => $isJson ? [[
+                    'key' => 'Content-Type',
+                    'value' => 'application/json',
+                    'type' => 'text',
+                ]] : [],
+                'body' => $body,
+                '_postman_previewlanguage' => $isJson ? 'json' : 'text',
+            ];
+        }
+
+        return $responses;
+    }
+
+    protected function getDocumentedResponses(string $docComment): array
+    {
+        $responses = [];
+        $currentResponse = null;
+
+        foreach (preg_split('/\R/', $docComment) ?: [] as $line) {
+            $line = trim(preg_replace('/^\s*\*\s?/', '', $line) ?? $line);
+
+            if ($line === '' || $line === '/') {
+                continue;
+            }
+
+            if (preg_match('/^@response\s+(\d{3})(?:\s+(.*))?$/i', $line, $matches)) {
+                if ($currentResponse !== null) {
+                    $responses[] = $currentResponse;
+                }
+
+                $code = (int) $matches[1];
+
+                if ($code < 100 || $code > 599) {
+                    throw new \InvalidArgumentException("Invalid @response status code [{$code}].");
+                }
+
+                $currentResponse = [
+                    'code' => $code,
+                    'body' => trim($matches[2] ?? ''),
+                ];
+
+                continue;
+            }
+
+            if ($currentResponse === null) {
+                continue;
+            }
+
+            if (str_starts_with($line, '@')) {
+                $responses[] = $currentResponse;
+                $currentResponse = null;
+
+                continue;
+            }
+
+            if ($line !== '') {
+                $currentResponse['body'] .= $currentResponse['body'] === '' ? $line : "\n{$line}";
+            }
+        }
+
+        if ($currentResponse !== null) {
+            $responses[] = $currentResponse;
+        }
+
+        return $responses;
     }
 
     protected function getDocumentedParams(string $docComment, string $tag): array

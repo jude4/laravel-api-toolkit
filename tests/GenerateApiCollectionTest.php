@@ -49,6 +49,19 @@ class ApiToolkitExampleController
     }
 
     /**
+     * Return documented response examples.
+     *
+     * @response 200 {
+     *     "data": {"id": 7, "name": "Ava Example"}
+     * }
+     * @response 404 {"message": "User not found"}
+     */
+    public function responseExamples(): array
+    {
+        return [];
+    }
+
+    /**
      * Retrieve a user.
      *
      * @urlParam user integer required The user ID. Example: 42
@@ -137,6 +150,40 @@ class GenerateApiCollectionTest extends TestCase
             'name' => 'Jane Doe',
             'amount' => 12.5,
         ], json_decode($request['body']['raw'], true, 512, JSON_THROW_ON_ERROR));
+    }
+
+    public function test_it_adds_documented_response_examples_to_postman_items(): void
+    {
+        Route::get('api/documented-response', [ApiToolkitExampleController::class, 'responseExamples']);
+        Route::get(
+            'api/text-response',
+            /**
+             * @response 400 Invalid input
+             */
+            function (): array {
+                return [];
+            },
+        );
+
+        $collection = $this->generateCollection();
+        $responseExamples = $this->itemByName($collection, 'api/documented-response')['response'];
+
+        $this->assertCount(2, $responseExamples);
+        $this->assertSame(200, $responseExamples[0]['code']);
+        $this->assertSame('200 OK', $responseExamples[0]['status']);
+        $this->assertSame('GET', $responseExamples[0]['originalRequest']['method']);
+        $this->assertSame('application/json', $responseExamples[0]['header'][0]['value']);
+        $this->assertSame([
+            'data' => ['id' => 7, 'name' => 'Ava Example'],
+        ], json_decode($responseExamples[0]['body'], true, 512, JSON_THROW_ON_ERROR));
+        $this->assertSame(404, $responseExamples[1]['code']);
+        $this->assertSame(['message' => 'User not found'], json_decode($responseExamples[1]['body'], true, 512, JSON_THROW_ON_ERROR));
+
+        $textResponse = $this->itemByName($collection, 'api/text-response')['response'][0];
+
+        $this->assertSame(400, $textResponse['code']);
+        $this->assertSame('Invalid input', $textResponse['body']);
+        $this->assertSame('text', $textResponse['_postman_previewlanguage']);
     }
 
     public function test_it_reads_docblock_query_params_from_closure_routes(): void
