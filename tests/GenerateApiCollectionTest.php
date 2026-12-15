@@ -44,6 +44,16 @@ class ApiToolkitExampleController
     }
 
     /**
+     * Retrieve a user.
+     *
+     * @urlParam user integer required The user ID. Example: 42
+     */
+    public function show(): array
+    {
+        return [];
+    }
+
+    /**
      * Find records.
      *
      * @queryParam q string Search term. Example: blue shoes
@@ -126,10 +136,11 @@ class GenerateApiCollectionTest extends TestCase
     public function test_it_reads_docblock_query_params_from_closure_routes(): void
     {
         Route::get(
-            'api/search',
+            'api/users/{user}/search',
             /**
              * Search through a closure route.
              *
+             * @urlParam user integer required User identifier. Example: 9
              * @queryParam q string Search term. Example: blue shoes
              * @queryParam page integer Page number. Example: 2
              */
@@ -139,12 +150,17 @@ class GenerateApiCollectionTest extends TestCase
         );
 
         $collection = $this->generateCollection();
-        $request = $this->itemByName($collection, 'api/search')['request'];
+        $request = $this->itemByName($collection, 'api/users/{user}/search')['request'];
 
         $this->assertSame([
             ['key' => 'q', 'value' => 'blue shoes', 'description' => 'Search term.'],
             ['key' => 'page', 'value' => '2', 'description' => 'Page number.'],
         ], $request['url']['query']);
+        $this->assertSame([[
+            'key' => 'user',
+            'value' => '9',
+            'description' => 'User identifier.',
+        ]], $request['url']['variable']);
         $this->assertSame('Search through a closure route.', $request['description']);
     }
 
@@ -187,6 +203,21 @@ PHP);
         $this->assertSame('{{base_url}}/api/users/:user', $request['url']['raw']);
         $this->assertSame(['api', 'users', ':user'], $request['url']['path']);
         $this->assertSame([['key' => 'user', 'value' => '']], $request['url']['variable']);
+    }
+
+    public function test_it_uses_url_param_examples_and_descriptions(): void
+    {
+        Route::get('api/users/{user}', [ApiToolkitExampleController::class, 'show']);
+
+        $collection = $this->generateCollection();
+        $request = $this->itemByName($collection, 'api/users/{user}')['request'];
+
+        $this->assertSame('Retrieve a user.', $request['description']);
+        $this->assertSame([[
+            'key' => 'user',
+            'value' => '42',
+            'description' => 'The user ID.',
+        ]], $request['url']['variable']);
     }
 
     private function generateCollection(): array

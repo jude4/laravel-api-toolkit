@@ -126,16 +126,27 @@ class GenerateApiCollection extends Command
             static fn (array $match): string => ':' . $match[1],
             $uri,
         ) ?? $uri;
+        $documentedParams = $this->getDocumentedParams($this->getRawDocComment($route), 'urlParam');
+        $variables = array_map(static function (string $key) use ($documentedParams): array {
+            $variable = [
+                'key' => $key,
+                'value' => (string) ($documentedParams[$key]['example'] ?? ''),
+            ];
+            $description = $documentedParams[$key]['description'] ?? '';
+
+            if ($description !== '') {
+                $variable['description'] = $description;
+            }
+
+            return $variable;
+        }, $matches[1]);
 
         return [
             'raw' => '{{base_url}}/' . $postmanPath,
             'host' => ['{{base_url}}'],
             'path' => $postmanPath === '' ? [] : explode('/', $postmanPath),
             'query' => $this->getQueryParams($route, $method),
-            'variable' => array_map(
-                static fn (string $key): array => ['key' => $key, 'value' => ''],
-                $matches[1],
-            ),
+            'variable' => $variables,
         ];
     }
 
@@ -267,10 +278,16 @@ class GenerateApiCollection extends Command
                 $details = trim(substr($details, 0, strpos($details, $exampleMatch[0])));
             }
 
+            $details = preg_replace('/^(?:required|optional)\s+/i', '', $details) ?? $details;
+
             $params[$matches[1]] = [
                 'type' => strtolower($matches[2]),
                 'description' => $details,
-                'example' => $example ?? ($tag === 'queryParam' ? 'sample' : 'sample_value'),
+                'example' => $example ?? match ($tag) {
+                    'queryParam' => 'sample',
+                    'urlParam' => '',
+                    default => 'sample_value',
+                },
             ];
         }
 
