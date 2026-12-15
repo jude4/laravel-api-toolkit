@@ -60,6 +60,8 @@ Generated requests use `{{base_url}}` and protected requests use `{{token}}`. De
 
 Put `@urlParam`, `@queryParam`, and `@bodyParam` tags in the controller method or route closure docblock. Each tag takes a parameter name, type, description, and optional example. `@urlParam` values and descriptions are matched to `{parameters}` in the route URI:
 
+For routes that use a FormRequest, a `@bodyParam` with an explicit `Example:` overrides the sample inferred from its validation rule. Documented body parameters with examples are also included if they are not in the FormRequest rules. Tags without examples leave inferred values unchanged.
+
 ```php
 /**
  * Return one user.
