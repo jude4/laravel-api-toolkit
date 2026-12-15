@@ -188,7 +188,7 @@ PHP);
 
         $collection = $this->generateCollection();
 
-        $this->assertSame(['admin-api/records'], array_column($collection['item'], 'name'));
+        $this->assertSame(['admin-api/records'], array_column($this->requestItems($collection['item']), 'name'));
     }
 
     public function test_it_formats_route_parameters_for_postman(): void
@@ -220,6 +220,56 @@ PHP);
         ]], $request['url']['variable']);
     }
 
+    public function test_it_groups_requests_by_controller(): void
+    {
+        Route::get('api/users', [ApiToolkitExampleController::class, 'search']);
+        Route::get('api/users/{user}', [ApiToolkitExampleController::class, 'show']);
+
+        $collection = $this->generateCollection();
+
+        $this->assertSame(['ApiToolkitExample'], array_column($collection['item'], 'name'));
+        $this->assertSame(
+            ['api/users', 'api/users/{user}'],
+            array_column($collection['item'][0]['item'], 'name'),
+        );
+    }
+
+    public function test_it_groups_requests_by_uri_prefix(): void
+    {
+        config(['api-toolkit.group_by' => 'prefix']);
+
+        Route::get('api/v1/users', function (): array {
+            return [];
+        });
+        Route::get('api/v2/users', function (): array {
+            return [];
+        });
+
+        $collection = $this->generateCollection();
+
+        $this->assertSame(['v1', 'v2'], array_column($collection['item'], 'name'));
+        $this->assertSame(
+            ['api/v1/users', 'api/v2/users'],
+            array_column($this->requestItems($collection['item']), 'name'),
+        );
+    }
+
+    public function test_it_can_disable_collection_grouping(): void
+    {
+        config(['api-toolkit.group_by' => 'none']);
+
+        Route::get('api/users', function (): array {
+            return [];
+        });
+        Route::get('api/posts', function (): array {
+            return [];
+        });
+
+        $collection = $this->generateCollection();
+
+        $this->assertSame(['api/users', 'api/posts'], array_column($collection['item'], 'name'));
+    }
+
     private function generateCollection(): array
     {
         $relativePath = 'storage/framework/testing/api-toolkit-' . Str::uuid() . '.json';
@@ -236,12 +286,29 @@ PHP);
 
     private function itemByName(array $collection, string $name): array
     {
-        foreach ($collection['item'] as $item) {
+        foreach ($this->requestItems($collection['item']) as $item) {
             if ($item['name'] === $name) {
                 return $item;
             }
         }
 
         $this->fail("Collection item [{$name}] was not generated.");
+    }
+
+    private function requestItems(array $items): array
+    {
+        $requests = [];
+
+        foreach ($items as $item) {
+            if (isset($item['request'])) {
+                $requests[] = $item;
+
+                continue;
+            }
+
+            $requests = array_merge($requests, $this->requestItems($item['item'] ?? []));
+        }
+
+        return $requests;
     }
 }

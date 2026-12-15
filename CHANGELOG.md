@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Group generated requests into Postman folders by controller or URI prefix.
 - Use `@urlParam` annotations to generate path variable examples and descriptions.
 - Load the package configuration from the location expected by Laravel package tools.
 - Honor the configured route prefix and support metadata on controller and closure routes.
