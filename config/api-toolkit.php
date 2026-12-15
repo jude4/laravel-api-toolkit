@@ -22,4 +22,15 @@ return [
     |
     */
     'prefix' => 'api',
+
+    /*
+    |--------------------------------------------------------------------------
+    | Collection grouping
+    |--------------------------------------------------------------------------
+    |
+    | Group requests by controller, by the first URI segment after the route
+    | prefix, or set this to "none" to keep a flat collection.
+    |
+    */
+    'group_by' => 'controller',
 ];

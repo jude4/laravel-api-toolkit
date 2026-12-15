@@ -59,6 +59,14 @@ class GenerateApiCollection extends Command
         $this->loadConfiguredRouteFiles();
 
         $prefix = trim((string) config('api-toolkit.prefix', 'api'), '/');
+        $groupBy = (string) config('api-toolkit.group_by', 'controller');
+
+        if (! in_array($groupBy, ['controller', 'prefix', 'none'], true)) {
+            throw new \InvalidArgumentException(
+                "Invalid api-toolkit.group_by value [{$groupBy}]. Use [controller], [prefix], or [none].",
+            );
+        }
+
         $routes = collect(Route::getRoutes())->filter(function (RouteInstance $route) use ($prefix): bool {
             if ($prefix === '') {
                 return true;
@@ -70,6 +78,7 @@ class GenerateApiCollection extends Command
         });
 
         $items = [];
+        $folders = [];
 
         foreach ($routes as $route) {
             foreach (array_diff($route->methods(), ['HEAD']) as $method) {
@@ -89,11 +98,29 @@ class GenerateApiCollection extends Command
                     $request['body'] = $body;
                 }
 
-                $items[] = [
+                $item = [
                     'name' => $route->getName() ?: $route->uri(),
                     'request' => $request,
                 ];
+
+                $folderName = $this->getFolderName($route, $groupBy, $prefix);
+
+                if ($folderName === null) {
+                    $items[] = $item;
+
+                    continue;
+                }
+
+                $folders[$folderName] ??= [
+                    'name' => $folderName,
+                    'item' => [],
+                ];
+                $folders[$folderName]['item'][] = $item;
             }
+        }
+
+        if ($groupBy !== 'none') {
+            $items = array_values($folders);
         }
 
         return [
@@ -103,6 +130,40 @@ class GenerateApiCollection extends Command
             ],
             'item' => $items,
         ];
+    }
+
+    protected function getFolderName(RouteInstance $route, string $groupBy, string $prefix): ?string
+    {
+        if ($groupBy === 'none') {
+            return null;
+        }
+
+        if ($groupBy === 'controller') {
+            $controllerAction = $route->getAction('controller');
+
+            if (is_string($controllerAction) && str_contains($controllerAction, '@')) {
+                [$controller] = explode('@', $controllerAction, 2);
+                $name = class_basename($controller);
+
+                if (str_ends_with($name, 'Controller')) {
+                    $name = substr($name, 0, -strlen('Controller'));
+                }
+
+                if ($name !== '') {
+                    return $name;
+                }
+            }
+        }
+
+        $uri = trim($route->uri(), '/');
+
+        if ($prefix !== '' && ($uri === $prefix || str_starts_with($uri, $prefix . '/'))) {
+            $uri = trim(substr($uri, strlen($prefix)), '/');
+        }
+
+        $segment = explode('/', $uri, 2)[0] ?? '';
+
+        return $segment !== '' ? $segment : 'Root';
     }
 
     protected function loadConfiguredRouteFiles(): void
