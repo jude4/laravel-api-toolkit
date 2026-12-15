@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Exclude routes from generated collections by name, URI pattern, or middleware.
 - Let explicit `@bodyParam` examples override FormRequest-generated samples.
 - Group generated requests into Postman folders by controller or URI prefix.
 - Use `@urlParam` annotations to generate path variable examples and descriptions.

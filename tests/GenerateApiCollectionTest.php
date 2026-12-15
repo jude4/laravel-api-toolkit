@@ -276,6 +276,42 @@ PHP);
         $this->assertSame(['api/users', 'api/posts'], array_column($collection['item'], 'name'));
     }
 
+    public function test_it_excludes_routes_by_name_uri_and_middleware_patterns(): void
+    {
+        config([
+            'api-toolkit.group_by' => 'none',
+            'api-toolkit.exclude' => [
+                'names' => ['admin.*'],
+                'uris' => ['api/private/*'],
+                'middleware' => ['internal', 'auth:*'],
+            ],
+        ]);
+
+        Route::get('api/admin/users', function (): array {
+            return [];
+        })->name('admin.users');
+
+        Route::get('api/private/reports', function (): array {
+            return [];
+        })->name('reports.private');
+
+        Route::get('api/internal/search', function (): array {
+            return [];
+        })->middleware('internal')->name('reports.internal');
+
+        Route::get('api/account/profile', function (): array {
+            return [];
+        })->middleware('auth:sanctum')->name('account.profile');
+
+        Route::get('api/public', function (): array {
+            return [];
+        })->name('public.index');
+
+        $collection = $this->generateCollection();
+
+        $this->assertSame(['public.index'], array_column($collection['item'], 'name'));
+    }
+
     private function generateCollection(): array
     {
         $relativePath = 'storage/framework/testing/api-toolkit-' . Str::uuid() . '.json';

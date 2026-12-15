@@ -33,4 +33,19 @@ return [
     |
     */
     'group_by' => 'controller',
+
+    /*
+    |--------------------------------------------------------------------------
+    | Route exclusions
+    |--------------------------------------------------------------------------
+    |
+    | Matching routes are omitted when their name, URI, or middleware matches
+    | one of these patterns. Use * as a wildcard.
+    |
+    */
+    'exclude' => [
+        'names' => [],
+        'uris' => [],
+        'middleware' => [],
+    ],
 ];
