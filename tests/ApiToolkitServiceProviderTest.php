@@ -2,50 +2,32 @@
 
 namespace JudeUfuoma\ApiToolkit\Tests;
 
-use JudeUfuoma\ApiToolkit\Providers\ApiToolkitServiceProvider;
+use Illuminate\Contracts\Console\Kernel;
 use JudeUfuoma\ApiToolkit\Console\Commands\GenerateApiCollection;
-use Illuminate\Support\Facades\Artisan;
+use JudeUfuoma\ApiToolkit\Providers\ApiToolkitServiceProvider;
 use Orchestra\Testbench\TestCase;
 
 class ApiToolkitServiceProviderTest extends TestCase
 {
-    /**
-     * Set up the environment for the tests.
-     */
-    protected function setUp(): void
+    protected function getPackageProviders($app): array
     {
-        parent::setUp();
-
-        // Load the service provider
-        $this->app->register(ApiToolkitServiceProvider::class);
+        return [ApiToolkitServiceProvider::class];
     }
 
-    /**
-     * Test if the GenerateApiCollection command is registered correctly.
-     *
-     * @return void
-     */
-    public function test_generate_api_collection_command_is_registered()
-    {
-        // Check if the command exists
-        $exitCode = Artisan::call('api-toolkit:generate');
-
-        $this->assertEquals(0, $exitCode); // Exit code 0 means success
-    }
-
-    /**
-     * Test if the service provider has been correctly loaded.
-     *
-     * @return void
-     */
-    public function test_service_provider_is_loaded()
+    public function test_the_service_provider_loads_the_package_config(): void
     {
         $provider = $this->app->getProvider(ApiToolkitServiceProvider::class);
 
-        $this->assertInstanceOf(
-            ApiToolkitServiceProvider::class,
-            $provider,
-            'ApiToolkitServiceProvider is not loaded correctly.'
-        );
+        $this->assertInstanceOf(ApiToolkitServiceProvider::class, $provider);
+        $this->assertSame([], config('api-toolkit.route_files'));
+        $this->assertSame('api', config('api-toolkit.prefix'));
+    }
+
+    public function test_the_generate_command_is_registered(): void
+    {
+        $commands = $this->app->make(Kernel::class)->all();
+
+        $this->assertArrayHasKey('api-toolkit:generate', $commands);
+        $this->assertInstanceOf(GenerateApiCollection::class, $commands['api-toolkit:generate']);
     }
 }

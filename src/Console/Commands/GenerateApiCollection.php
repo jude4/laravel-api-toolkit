@@ -3,247 +3,424 @@
 namespace JudeUfuoma\ApiToolkit\Console\Commands;
 
 use Illuminate\Console\Command;
+use Illuminate\Routing\Route as RouteInstance;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Route;
-use Illuminate\Support\Str;
 use phpDocumentor\Reflection\DocBlockFactory;
+use ReflectionFunction;
+use ReflectionFunctionAbstract;
 use ReflectionMethod;
+use ReflectionNamedType;
+use Stringable;
+use Throwable;
 
 class GenerateApiCollection extends Command
 {
-    protected $signature = 'api-toolkit:generate';
-    protected $description = 'Generate a API Client collection from your routes';
+    protected $signature = 'api-toolkit:generate {--output= : Output file, relative to the application root unless absolute}';
 
+    protected $description = 'Generate a Postman collection from Laravel API routes';
 
-    public function handle()
+    public function handle(): int
     {
-        // Load configured route files
-        collect(config('api-toolkit.route_files'))
-            ->each(function ($file) {
-                $path = base_path("routes/{$file}");
-                if (file_exists($path)) {
-                    require_once $path;
-                }
-            });
-
-        $routes = collect(Route::getRoutes())->filter(function ($route) {
-            return str_starts_with(
-                $route->uri(),
-                config('api-toolkit.prefix') . '/'
+        try {
+            $json = json_encode(
+                $this->buildCollection(),
+                JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR,
             );
-        });
-        $routes = collect(Route::getRoutes())->filter(function ($route) {
-            return str_starts_with($route->uri(), 'api/');
+        } catch (Throwable $exception) {
+            $this->error('Could not generate the Postman collection: ' . $exception->getMessage());
+
+            return self::FAILURE;
+        }
+
+        $outputPath = $this->resolveOutputPath((string) ($this->option('output') ?: 'postman_collection.json'));
+
+        try {
+            File::ensureDirectoryExists(dirname($outputPath));
+
+            if (file_put_contents($outputPath, $json, LOCK_EX) !== strlen($json)) {
+                $this->error("Could not write the Postman collection to [{$outputPath}].");
+
+                return self::FAILURE;
+            }
+        } catch (Throwable $exception) {
+            $this->error("Could not write the Postman collection to [{$outputPath}]: {$exception->getMessage()}");
+
+            return self::FAILURE;
+        }
+
+        $this->info("Postman collection generated at: {$outputPath}");
+
+        return self::SUCCESS;
+    }
+
+    protected function buildCollection(): array
+    {
+        $this->loadConfiguredRouteFiles();
+
+        $prefix = trim((string) config('api-toolkit.prefix', 'api'), '/');
+        $routes = collect(Route::getRoutes())->filter(function (RouteInstance $route) use ($prefix): bool {
+            if ($prefix === '') {
+                return true;
+            }
+
+            $uri = trim($route->uri(), '/');
+
+            return $uri === $prefix || str_starts_with($uri, $prefix . '/');
         });
 
         $items = [];
 
         foreach ($routes as $route) {
-            $methods = array_diff($route->methods(), ['HEAD']);
-            foreach ($methods as $method) {
+            foreach (array_diff($route->methods(), ['HEAD']) as $method) {
+                $request = [
+                    'method' => $method,
+                    'header' => array_merge(
+                        $this->getAuthHeader($route),
+                        $this->getJsonHeader($method),
+                    ),
+                    'url' => $this->getUrl($route, $method),
+                    'description' => $this->getRouteDocComment($route),
+                ];
+
+                $body = $this->getRequestBody($route, $method);
+
+                if ($body !== null) {
+                    $request['body'] = $body;
+                }
+
                 $items[] = [
-                    'name' => $route->uri(),
-                    'request' => [
-                        'method' => $method,
-                        'header' => array_merge(
-                            $this->getAuthHeader($route),
-                            $this->getJsonHeader($method)
-                        ),
-                        'url' => [
-                            'raw' => '{{base_url}}/' . $route->uri(),
-                            'host' => ['{{base_url}}'],
-                            'path' => explode('/', $route->uri()),
-                            'query' => $this->getQueryParams($route, $method),
-                        ],
-                        'description' => $this->getRouteDocComment($route),
-                        'body' => $this->getRequestBody($route, $method),
-                    ],
+                    'name' => $route->getName() ?: $route->uri(),
+                    'request' => $request,
                 ];
             }
         }
 
-        $collection = [
+        return [
             'info' => [
-                'name' => config('app.name') . ' API',
+                'name' => (config('app.name') ?: 'Laravel') . ' API',
                 'schema' => 'https://schema.getpostman.com/json/collection/v2.1.0/collection.json',
             ],
             'item' => $items,
         ];
-
-        $json = json_encode($collection, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);
-        file_put_contents(base_path('postman_collection.json'), $json);
-
-        $this->info('Postman collection generated at: postman_collection.json');
     }
 
-    protected function getAuthHeader($route): array
+    protected function loadConfiguredRouteFiles(): void
     {
-        $middlewares = $route->gatherMiddleware();
-        return collect($middlewares)->contains('auth:api') || collect($middlewares)->contains('auth')
-            ? [[
-                'key' => 'Authorization',
-                'value' => 'Bearer {{token}}',
-                'type' => 'text',
-            ]]
-            : [];
+        foreach ((array) config('api-toolkit.route_files', []) as $file) {
+            $path = base_path("routes/{$file}");
+
+            if (is_file($path)) {
+                require_once $path;
+            }
+        }
     }
 
-    protected function getJsonHeader($method): array
+    protected function getUrl(RouteInstance $route, string $method): array
     {
-        return in_array($method, ['POST', 'PUT', 'PATCH']) ? [[
+        $uri = trim($route->uri(), '/');
+        preg_match_all('/\{([A-Za-z_][A-Za-z0-9_]*)(?:\?)?\}/', $uri, $matches);
+
+        $postmanPath = preg_replace_callback(
+            '/\{([A-Za-z_][A-Za-z0-9_]*)(?:\?)?\}/',
+            static fn (array $match): string => ':' . $match[1],
+            $uri,
+        ) ?? $uri;
+
+        return [
+            'raw' => '{{base_url}}/' . $postmanPath,
+            'host' => ['{{base_url}}'],
+            'path' => $postmanPath === '' ? [] : explode('/', $postmanPath),
+            'query' => $this->getQueryParams($route, $method),
+            'variable' => array_map(
+                static fn (string $key): array => ['key' => $key, 'value' => ''],
+                $matches[1],
+            ),
+        ];
+    }
+
+    protected function resolveOutputPath(string $path): string
+    {
+        $isWindowsAbsolute = strlen($path) >= 3
+            && ctype_alpha($path[0])
+            && $path[1] === ':'
+            && in_array($path[2], ['\\', '/'], true);
+        $isAbsolute = str_starts_with($path, '/')
+            || str_starts_with($path, '\\')
+            || $isWindowsAbsolute;
+
+        return $isAbsolute ? $path : base_path($path);
+    }
+
+    protected function getAuthHeader(RouteInstance $route): array
+    {
+        $isAuthenticated = collect($route->gatherMiddleware())->contains(
+            static fn (string $middleware): bool => $middleware === 'auth'
+                || str_starts_with($middleware, 'auth:'),
+        );
+
+        return $isAuthenticated ? [[
+            'key' => 'Authorization',
+            'value' => 'Bearer {{token}}',
+            'type' => 'text',
+        ]] : [];
+    }
+
+    protected function getJsonHeader(string $method): array
+    {
+        return in_array($method, ['POST', 'PUT', 'PATCH'], true) ? [[
             'key' => 'Content-Type',
             'value' => 'application/json',
             'type' => 'text',
         ]] : [];
     }
 
-    protected function getRouteDocComment($route): string
+    protected function getRouteDocComment(RouteInstance $route): string
     {
-        if (!isset($route->action['controller'])) {
+        $docComment = $this->getRawDocComment($route);
+
+        if ($docComment === '') {
             return '';
         }
 
-        [$controller, $method] = explode('@', $route->action['controller']);
-
         try {
-            $refMethod = new ReflectionMethod($controller, $method);
-            // Initialize the DocBlockFactory
-            $docBlockFactory = DocBlockFactory::createInstance();
-
-            // Example usage with a method reflection
-            $docBlock = $docBlockFactory->create($refMethod->getDocComment());
-            return $docBlock->getSummary();
-            // return (new DocBlockFactory)->create($refMethod->getDocComment())->getSummary();
-        } catch (\Exception) {
+            return DocBlockFactory::createInstance()->create($docComment)->getSummary();
+        } catch (Throwable) {
             return '';
         }
     }
 
-    protected function getQueryParams($route, $method): array
+    protected function getQueryParams(RouteInstance $route, string $method): array
     {
-        if (!in_array($method, ['GET', 'DELETE'])) {
+        if (! in_array($method, ['GET', 'DELETE'], true)) {
             return [];
         }
 
-        $doc = $this->getRawDocComment($route);
-        preg_match_all('/@queryParam\s+(\w+)\s+\w+\s+(.*?)\s+(Example:\s+(.*))?$/im', $doc, $matches, PREG_SET_ORDER);
+        $params = [];
 
-        $query = [];
-
-        foreach ($matches as $match) {
-            $key = $match[1];
-            $example = $match[4] ?? 'sample';
-            $query[] = [
+        foreach ($this->getDocumentedParams($this->getRawDocComment($route), 'queryParam') as $key => $param) {
+            $params[] = [
                 'key' => $key,
-                'value' => $example,
+                'value' => (string) $param['example'],
+                'description' => $param['description'],
             ];
         }
 
-        return $query;
+        return $params;
     }
 
-    protected function getRequestBody($route, $method): ?array
+    protected function getRequestBody(RouteInstance $route, string $method): ?array
     {
-        if (!in_array($method, ['POST', 'PUT', 'PATCH'])) {
+        if (! in_array($method, ['POST', 'PUT', 'PATCH'], true)) {
             return null;
         }
 
-        // Try to get rules from FormRequest first
-        if ($rules = $this->getFormRequestRules($route)) {
+        $rules = $this->getFormRequestRules($route);
+
+        if ($rules !== null && $rules !== []) {
             $params = [];
+
             foreach ($rules as $field => $rule) {
                 $params[$field] = $this->generateExampleFromRule($rule);
             }
-            return [
-                'mode' => 'raw',
-                'raw' => json_encode($params, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES),
-            ];
-        }
+        } else {
+            $params = [];
 
-        // Fallback to docblock parsing
-        $doc = $this->getRawDocComment($route);
-        preg_match_all('/@bodyParam\s+(\w+)\s+\w+\s+(.*?)\s+(Example:\s+(.*))?$/im', $doc, $matches, PREG_SET_ORDER);
+            foreach ($this->getDocumentedParams($this->getRawDocComment($route), 'bodyParam') as $key => $param) {
+                $params[$key] = $this->castExample($param['example'], $param['type']);
+            }
 
-        $params = [];
-        foreach ($matches as $match) {
-            $key = $match[1];
-            $example = $match[4] ?? 'sample_value';
-            $params[$key] = is_numeric($example) ? (int) $example : $example;
-        }
-
-        if (empty($params)) {
-            $params = ['sample_key' => 'sample_value'];
+            if ($params === []) {
+                $params = ['sample_key' => 'sample_value'];
+            }
         }
 
         return [
             'mode' => 'raw',
-            'raw' => json_encode($params, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES),
+            'raw' => json_encode(
+                $params,
+                JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR,
+            ),
+            'options' => [
+                'raw' => ['language' => 'json'],
+            ],
         ];
     }
 
-    protected function getRawDocComment($route): string
+    protected function getDocumentedParams(string $docComment, string $tag): array
     {
-        if (!isset($route->action['controller'])) {
+        $params = [];
+        $pattern = '/^@' . preg_quote($tag, '/') . '\s+([^\s]+)\s+([^\s]+)(?:\s+(.*))?/i';
+
+        foreach (preg_split('/\R/', $docComment) ?: [] as $line) {
+            $line = trim(preg_replace('/^\s*\*\s?/', '', $line) ?? $line);
+
+            if (! preg_match($pattern, $line, $matches)) {
+                continue;
+            }
+
+            $details = trim($matches[3] ?? '');
+            $example = null;
+
+            if (preg_match('/\bExample:\s*(.+?)\s*$/i', $details, $exampleMatch)) {
+                $example = trim($exampleMatch[1], " \t\n\r\0\x0B\"'");
+                $details = trim(substr($details, 0, strpos($details, $exampleMatch[0])));
+            }
+
+            $params[$matches[1]] = [
+                'type' => strtolower($matches[2]),
+                'description' => $details,
+                'example' => $example ?? ($tag === 'queryParam' ? 'sample' : 'sample_value'),
+            ];
+        }
+
+        return $params;
+    }
+
+    protected function getRawDocComment(RouteInstance $route): string
+    {
+        $reflection = $this->getRouteReflection($route);
+
+        if ($reflection === null) {
             return '';
         }
 
-        [$controller, $method] = explode('@', $route->action['controller']);
+        return $reflection->getDocComment() ?: '';
+    }
+
+    protected function getRouteReflection(RouteInstance $route): ?ReflectionFunctionAbstract
+    {
+        $uses = $route->getAction('uses');
+
+        if ($uses instanceof \Closure) {
+            return new ReflectionFunction($uses);
+        }
+
+        $controllerAction = $route->getAction('controller');
+
+        if (! is_string($controllerAction) || ! str_contains($controllerAction, '@')) {
+            return null;
+        }
+
+        [$controller, $method] = explode('@', $controllerAction, 2);
+
+        if (! class_exists($controller) || ! method_exists($controller, $method)) {
+            return null;
+        }
 
         try {
-            $refMethod = new ReflectionMethod($controller, $method);
-            return $refMethod->getDocComment() ?: '';
-        } catch (\Exception) {
-            return '';
+            return new ReflectionMethod($controller, $method);
+        } catch (Throwable) {
+            return null;
         }
     }
 
-    protected function getFormRequestRules($route): ?array
+    protected function getFormRequestRules(RouteInstance $route): ?array
     {
-        if (!isset($route->action['controller'])) {
+        $reflection = $this->getRouteReflection($route);
+
+        if ($reflection === null) {
             return null;
         }
 
-        [$controller, $method] = explode('@', $route->action['controller']);
+        foreach ($reflection->getParameters() as $parameter) {
+            $type = $parameter->getType();
 
-        try {
-            $refMethod = new ReflectionMethod($controller, $method);
-            $parameters = $refMethod->getParameters();
-
-            foreach ($parameters as $parameter) {
-                if (
-                    $parameter->getType() &&
-                    is_subclass_of($parameter->getType()->getName(), \Illuminate\Foundation\Http\FormRequest::class)
-                ) {
-                    $requestClass = $parameter->getType()->getName();
-                    $request = new $requestClass();
-                    return $request->rules();
-                }
+            if (! $type instanceof ReflectionNamedType || $type->isBuiltin()) {
+                continue;
             }
-        } catch (\Exception $e) {
-            return null;
+
+            $requestClass = $type->getName();
+
+            if (! is_a($requestClass, \Illuminate\Foundation\Http\FormRequest::class, true)) {
+                continue;
+            }
+
+            try {
+                $request = app()->build($requestClass);
+                $rules = $request->rules();
+
+                return is_array($rules) ? $rules : null;
+            } catch (Throwable) {
+                return null;
+            }
         }
 
         return null;
     }
 
-    protected function generateExampleFromRule($rule): mixed
+    protected function generateExampleFromRule(mixed $rules): mixed
     {
-        $ruleArray = is_array($rule) ? $rule : explode('|', $rule);
+        $rules = is_array($rules) ? $rules : (is_string($rules) ? explode('|', $rules) : []);
+        $names = [];
 
-        foreach ($ruleArray as $rule) {
-            if (str_contains($rule, 'numeric')) {
-                return 123;
+        foreach ($rules as $rule) {
+            if (! is_string($rule) && ! $rule instanceof Stringable) {
+                continue;
             }
-            if (str_contains($rule, 'boolean')) {
-                return true;
-            }
-            if (str_contains($rule, 'date')) {
-                return now()->toDateString();
-            }
-            if (str_contains($rule, 'email')) {
-                return 'example@test.com';
-            }
+
+            $names[] = strtolower(trim(explode(':', (string) $rule, 2)[0]));
+        }
+
+        if (in_array('decimal', $names, true)) {
+            return 123.45;
+        }
+
+        if (array_intersect($names, ['integer', 'int', 'numeric'])) {
+            return 123;
+        }
+
+        if (in_array('boolean', $names, true) || in_array('bool', $names, true)) {
+            return true;
+        }
+
+        if (array_intersect($names, ['date', 'date_format'])) {
+            return now()->toDateString();
+        }
+
+        if (in_array('email', $names, true)) {
+            return 'example@test.com';
+        }
+
+        if (in_array('url', $names, true)) {
+            return 'https://example.test';
+        }
+
+        if (in_array('array', $names, true) || in_array('list', $names, true)) {
+            return [];
+        }
+
+        if (in_array('json', $names, true)) {
+            return '{}';
         }
 
         return 'example_value';
+    }
+
+    protected function castExample(string $example, string $type): mixed
+    {
+        if (in_array($type, ['integer', 'int'], true) && is_numeric($example)) {
+            return (int) $example;
+        }
+
+        if (in_array($type, ['numeric', 'number', 'float', 'double', 'decimal'], true) && is_numeric($example)) {
+            return str_contains($example, '.') ? (float) $example : (int) $example;
+        }
+
+        if (in_array($type, ['boolean', 'bool'], true)) {
+            $boolean = filter_var($example, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
+
+            return $boolean ?? $example;
+        }
+
+        if (in_array($type, ['array', 'object', 'json'], true)) {
+            $decoded = json_decode($example, true);
+
+            if (json_last_error() === JSON_ERROR_NONE) {
+                return $decoded;
+            }
+        }
+
+        return $example;
     }
 }

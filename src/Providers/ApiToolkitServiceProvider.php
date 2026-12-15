@@ -2,7 +2,6 @@
 
 namespace JudeUfuoma\ApiToolkit\Providers;
 
-use Illuminate\Support\ServiceProvider;
 use JudeUfuoma\ApiToolkit\Console\Commands\GenerateApiCollection;
 use Spatie\LaravelPackageTools\Package;
 use Spatie\LaravelPackageTools\PackageServiceProvider;

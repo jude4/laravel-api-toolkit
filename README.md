@@ -1,13 +1,16 @@
-# ApiToolkit - A Laravel API Collection Generator
+# ApiToolkit — Laravel Postman Collection Generator
+
 ![Downloads](https://img.shields.io/packagist/dt/judeufuoma/api-toolkit?color=blue)
-**ApiToolkit** is a Laravel package designed to generate Postman-compatible API collections from your defined routes. It will automatically generate collections with API route details, query parameters, request bodies, headers, and authentication, making API testing and documentation easy.
+
+ApiToolkit generates an importable Postman collection from your Laravel routes. It can include route descriptions, documented query and body parameters, FormRequest-based sample bodies, and authentication headers.
 
 ## Features
 
 - Automatically generates a Postman collection from Laravel API routes.
-- Supports routes with `GET`, `POST`, `PUT`, `PATCH`, and `DELETE` methods.
-- Generates query parameters, request bodies, and headers based on route documentation.
-- Supports authentication headers (e.g., `Bearer {{token}}`).
+- Includes registered HTTP methods, except `HEAD`.
+- Reads `@queryParam` and `@bodyParam` annotations from controller methods and route closures.
+- Uses FormRequest validation rules to generate sample request bodies.
+- Adds bearer authorization headers for routes using `auth` middleware.
 - Outputs a JSON file that can be directly imported into Postman.
 
 ## Installation
@@ -21,33 +24,57 @@ In your Laravel project, run:
 ```bash
 composer require judeufuoma/api-toolkit
 ```
-### 2. Generate the Postman Collection
+### 2. Generate the Postman collection
 
 Once installed, you can generate the Postman collection by running the following command:
 
 ```bash
 php artisan api-toolkit:generate
 ```
-This command will:
-- Scan your Laravel routes.
-- Generate a Postman collection JSON file.
-- Include all routes prefixed with api/
+By default, the command writes `postman_collection.json` to your Laravel application root. It includes routes whose URI starts with the configured prefix, `api` by default.
 
-### Usage
-The ApiToolkit will generate a postman_collection.json file in your project’s root directory. You can then import this file into Postman to get a detailed view of your API, including routes, query parameters, request bodies, and headers.
+Pass `--output` to choose another file. Relative paths are resolved from the Laravel application root:
+
+```bash
+php artisan api-toolkit:generate --output=storage/postman/api.json
+```
+
+### Configuration
+
+Publish the config file if you want to change the route files or prefix:
+
+```bash
+php artisan vendor:publish --tag=api-toolkit-config
+```
+
+The config contains `route_files` (additional files under `routes/` to load) and `prefix` (the URI prefix to include). Set `prefix` to an empty string to include every registered route.
+
+### Postman variables
+
+Generated requests use `{{base_url}}` and protected requests use `{{token}}`. Define these variables in a Postman environment before sending requests. For example, set `base_url` to `https://api.example.test` and `token` to a valid access token.
+
+### Documenting parameters
+
+Put `@queryParam` and `@bodyParam` tags in the controller method or route closure docblock. Each tag takes a parameter name, type, description, and optional example:
+
+```php
+/**
+ * Search records.
+ *
+ * @queryParam page integer Page number. Example: 2
+ */
+public function index()
+{
+    // ...
+}
+```
 
 ### Testing
 
-If you’re contributing to the development of this package or need to run tests, use PHPUnit:
+To run the package test suite, use PHPUnit:
 
 ```bash
-vendor/bin/phpunit
-```
-
-Alternatively, if you need to run tests within the Laravel app that uses the package, run:
-
-```bash
-php artisan test
+vendor/bin/phpunit --no-coverage
 ```
 
 ### Contributing
