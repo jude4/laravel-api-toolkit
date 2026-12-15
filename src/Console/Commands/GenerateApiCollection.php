@@ -295,6 +295,12 @@ class GenerateApiCollection extends Command
             foreach ($rules as $field => $rule) {
                 $params[$field] = $this->generateExampleFromRule($rule);
             }
+
+            foreach ($this->getDocumentedParams($this->getRawDocComment($route), 'bodyParam') as $key => $param) {
+                if ($param['has_example']) {
+                    $params[$key] = $this->castExample($param['example'], $param['type']);
+                }
+            }
         } else {
             $params = [];
 
@@ -349,6 +355,7 @@ class GenerateApiCollection extends Command
                     'urlParam' => '',
                     default => 'sample_value',
                 },
+                'has_example' => $example !== null,
             ];
         }
 

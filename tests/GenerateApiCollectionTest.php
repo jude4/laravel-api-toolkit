@@ -26,6 +26,11 @@ class ApiToolkitExampleController
 {
     /**
      * Create an example record.
+     *
+     * @bodyParam email email required Contact email. Example: ava@example.test
+     * @bodyParam age integer required User age. Example: 29
+     * @bodyParam display_name string optional Display name. Example: Ava Example
+     * @bodyParam subscribe boolean Optional subscription flag.
      */
     public function store(ApiToolkitExampleRequest $request): array
     {
@@ -112,9 +117,10 @@ class GenerateApiCollectionTest extends TestCase
             'type' => 'text',
         ], $request['header']);
         $this->assertSame([
-            'email' => 'example@test.com',
-            'age' => 123,
+            'email' => 'ava@example.test',
+            'age' => 29,
             'subscribe' => true,
+            'display_name' => 'Ava Example',
         ], json_decode($request['body']['raw'], true, 512, JSON_THROW_ON_ERROR));
         $this->assertSame('json', $request['body']['options']['raw']['language']);
     }
