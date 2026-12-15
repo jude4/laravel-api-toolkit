@@ -9,6 +9,7 @@ ApiToolkit generates an importable Postman collection from your Laravel routes. 
 - Automatically generates a Postman collection from Laravel API routes.
 - Includes registered HTTP methods, except `HEAD`.
 - Reads `@urlParam`, `@queryParam`, and `@bodyParam` annotations from controller methods and route closures.
+- Includes documented `@response` examples with their HTTP status and body.
 - Groups generated requests into Postman folders by controller or URI prefix.
 - Can exclude routes by name, URI pattern, or middleware.
 - Uses FormRequest validation rules to generate sample request bodies.
@@ -78,6 +79,25 @@ For routes that use a FormRequest, a `@bodyParam` with an explicit `Example:` ov
  * Return one user.
  *
  * @urlParam user integer required The user ID. Example: 42
+ */
+public function show()
+{
+    // ...
+}
+```
+
+### Documenting responses
+
+Add one `@response` tag per example in the controller method or route closure docblock. The tag starts with an HTTP status code followed by a JSON or text body; JSON bodies can span multiple lines:
+
+```php
+/**
+ * Return one user.
+ *
+ * @response 200 {
+ *     "data": {"id": 42, "name": "Ava Example"}
+ * }
+ * @response 404 {"message": "User not found"}
  */
 public function show()
 {
