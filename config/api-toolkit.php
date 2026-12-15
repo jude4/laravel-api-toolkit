@@ -3,24 +3,22 @@
 return [
     /*
     |--------------------------------------------------------------------------
-    | Route Configuration
+    | Route files
     |--------------------------------------------------------------------------
     |
-    | Specify which route files should be scanned for API endpoints
+    | Laravel loads its standard route files during application boot. List
+    | additional files here only when the application does not load them.
     |
     */
-    'route_files' => [
-        'api.php', // Default Laravel API routes
-        // 'api-admin.php',
-        // 'api-v2.php',
-    ],
+    'route_files' => [],
 
     /*
     |--------------------------------------------------------------------------
-    | Route Prefix
+    | Route prefix
     |--------------------------------------------------------------------------
     |
-    | Only routes starting with this prefix will be included
+    | Only routes beginning with this URI prefix are included. Set this to an
+    | empty string to include every registered route.
     |
     */
     'prefix' => 'api',

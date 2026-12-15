@@ -2,167 +2,215 @@
 
 namespace JudeUfuoma\ApiToolkit\Tests;
 
-use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Route;
-use JudeUfuoma\ApiToolkit\Console\Commands\GenerateApiCollection;
+use Illuminate\Support\Str;
+use JudeUfuoma\ApiToolkit\Providers\ApiToolkitServiceProvider;
 use Orchestra\Testbench\TestCase;
+
+class ApiToolkitExampleRequest extends FormRequest
+{
+    public function rules(): array
+    {
+        return [
+            'email' => 'required|email',
+            'age' => 'required|integer|min:18',
+            'subscribe' => 'boolean',
+        ];
+    }
+}
+
+class ApiToolkitExampleController
+{
+    /**
+     * Create an example record.
+     */
+    public function store(ApiToolkitExampleRequest $request): array
+    {
+        return [];
+    }
+
+    /**
+     * Create a record from documented parameters.
+     *
+     * @bodyParam name string required Record name. Example: Jane Doe
+     * @bodyParam amount decimal required Amount. Example: 12.50
+     */
+    public function documentedStore(): array
+    {
+        return [];
+    }
+
+    /**
+     * Find records.
+     *
+     * @queryParam q string Search term. Example: blue shoes
+     * @queryParam page integer Page number. Example: 2
+     */
+    public function search(): array
+    {
+        return [];
+    }
+}
 
 class GenerateApiCollectionTest extends TestCase
 {
-    use RefreshDatabase;
+    /** @var array<int, string> */
+    private array $generatedFiles = [];
 
-    protected function setUp(): void
+    /** @var array<int, string> */
+    private array $temporaryFiles = [];
+
+    protected function getPackageProviders($app): array
     {
-        parent::setUp();
+        return [ApiToolkitServiceProvider::class];
+    }
 
-        // Clear any existing generated file
-        if (File::exists(base_path('postman_collection.json'))) {
-            File::delete(base_path('postman_collection.json'));
+    protected function tearDown(): void
+    {
+        foreach (array_merge($this->generatedFiles, $this->temporaryFiles) as $file) {
+            File::delete($file);
         }
+
+        parent::tearDown();
     }
 
-    /** @test */
-    public function it_generates_postman_collection_file()
+    public function test_it_generates_a_postman_collection_with_form_request_examples(): void
     {
-        // Register a test API route
-        Route::post('api/test-route', function () {
-            return response()->json(['success' => true]);
-        })->middleware('auth:api');
+        Route::post('api/protected-records', [ApiToolkitExampleController::class, 'store'])
+            ->middleware('auth:sanctum');
 
-        Artisan::call('api-toolkit:generate');
+        $collection = $this->generateCollection();
+        $item = $this->itemByName($collection, 'api/protected-records');
+        $request = $item['request'];
 
-        $this->assertFileExists(base_path('postman_collection.json'));
-    }
-
-    /** @test */
-    public function it_includes_form_request_rules_in_postman_collection()
-    {
-        // Create a test FormRequest
-        $formRequest = <<<'EOT'
-        <?php
-        namespace App\Http\Requests;
-        use Illuminate\Foundation\Http\FormRequest;
-        class TestFormRequest extends FormRequest {
-            public function rules() {
-                return [
-                    'email' => 'required|email',
-                    'age' => 'numeric|min:18',
-                    'subscribe' => 'boolean'
-                ];
-            }
-        }
-        EOT;
-
-        file_put_contents(app_path('Http/Requests/TestFormRequest.php'), $formRequest);
-
-        // Register route using the FormRequest
-        Route::post('api/form-request-route', function (App\Http\Requests\TestFormRequest $request) {
-            return response()->json(['success' => true]);
-        });
-
-        Artisan::call('api-toolkit:generate');
-
-        $collection = json_decode(File::get(base_path('postman_collection.json')), true);
-        $requestBody = $collection['item'][0]['request']['body']['raw'];
-
-        $this->assertJsonStringEqualsJsonString(
-            json_encode([
-                'email' => 'example@test.com',
-                'age' => 123,
-                'subscribe' => true
-            ]),
-            $requestBody
+        $this->assertSame(
+            'https://schema.getpostman.com/json/collection/v2.1.0/collection.json',
+            $collection['info']['schema'],
         );
-    }
-
-    /** @test */
-    public function it_falls_back_to_docblock_when_no_form_request_exists()
-    {
-        // Register route with docblock params
-        Route::post(
-            'api/docblock-route',
-            /**
-             * @bodyParam name string required Example: John Doe
-             * @bodyParam age integer Example: 30
-             */
-            function () {
-                return response()->json(['success' => true]);
-            }
-        );
-
-        Artisan::call('api-toolkit:generate');
-
-        $collection = json_decode(File::get(base_path('postman_collection.json')), true);
-        $requestBody = $collection['item'][0]['request']['body']['raw'];
-
-        $this->assertJsonStringEqualsJsonString(
-            json_encode([
-                'name' => 'John Doe',
-                'age' => 30
-            ]),
-            $requestBody
-        );
-    }
-
-    /** @test */
-    public function it_includes_authentication_headers_for_protected_routes()
-    {
-        Route::post('api/protected-route', function () {
-            return response()->json(['success' => true]);
-        })->middleware('auth:api');
-
-        Artisan::call('api-toolkit:generate');
-
-        $collection = json_decode(File::get(base_path('postman_collection.json')), true);
-        $headers = $collection['item'][0]['request']['header'];
-
+        $this->assertSame('POST', $request['method']);
         $this->assertContains([
             'key' => 'Authorization',
             'value' => 'Bearer {{token}}',
-            'type' => 'text'
-        ], $headers);
+            'type' => 'text',
+        ], $request['header']);
+        $this->assertContains([
+            'key' => 'Content-Type',
+            'value' => 'application/json',
+            'type' => 'text',
+        ], $request['header']);
+        $this->assertSame([
+            'email' => 'example@test.com',
+            'age' => 123,
+            'subscribe' => true,
+        ], json_decode($request['body']['raw'], true, 512, JSON_THROW_ON_ERROR));
+        $this->assertSame('json', $request['body']['options']['raw']['language']);
     }
 
-    /** @test */
-    public function it_generates_query_params_for_get_requests()
+    public function test_it_uses_docblock_body_examples_for_controller_routes(): void
+    {
+        Route::post('api/documented-records', [ApiToolkitExampleController::class, 'documentedStore']);
+
+        $collection = $this->generateCollection();
+        $request = $this->itemByName($collection, 'api/documented-records')['request'];
+
+        $this->assertSame('Create a record from documented parameters.', $request['description']);
+        $this->assertSame([
+            'name' => 'Jane Doe',
+            'amount' => 12.5,
+        ], json_decode($request['body']['raw'], true, 512, JSON_THROW_ON_ERROR));
+    }
+
+    public function test_it_reads_docblock_query_params_from_closure_routes(): void
     {
         Route::get(
             'api/search',
             /**
-             * @queryParam q string required Search term. Example: test
-             * @queryParam page integer Page number. Example: 1
+             * Search through a closure route.
+             *
+             * @queryParam q string Search term. Example: blue shoes
+             * @queryParam page integer Page number. Example: 2
              */
-            function () {
-                return response()->json(['results' => []]);
-            }
+            function (): array {
+                return [];
+            },
         );
 
-        Artisan::call('api-toolkit:generate');
+        $collection = $this->generateCollection();
+        $request = $this->itemByName($collection, 'api/search')['request'];
 
-        $collection = json_decode(File::get(base_path('postman_collection.json')), true);
-        $queryParams = $collection['item'][0]['request']['url']['query'];
-
-        $this->assertEquals([
-            ['key' => 'q', 'value' => 'test'],
-            ['key' => 'page', 'value' => '1']
-        ], $queryParams);
+        $this->assertSame([
+            ['key' => 'q', 'value' => 'blue shoes', 'description' => 'Search term.'],
+            ['key' => 'page', 'value' => '2', 'description' => 'Page number.'],
+        ], $request['url']['query']);
+        $this->assertSame('Search through a closure route.', $request['description']);
     }
 
-    /** @test */
-    public function it_scans_routes_from_config()
+    public function test_it_honors_the_configured_prefix_and_route_files(): void
     {
-        config(['api-toolkit.route_files' => ['api-admin.php']]);
+        $routeFile = 'api-toolkit-' . Str::uuid() . '.php';
+        $routePath = base_path("routes/{$routeFile}");
+        File::ensureDirectoryExists(dirname($routePath));
+        File::put($routePath, <<<'PHP'
+<?php
+\Illuminate\Support\Facades\Route::get('admin-api/records', function (): array {
+    return [];
+});
+PHP);
+        $this->temporaryFiles[] = $routePath;
 
-        File::put(base_path('routes/api-admin.php'), <<<'EOT'
-    <?php
-    Route::post('api/admin/test', function () {
-        return response()->json(['admin' => true]);
-    });
-    EOT);
-        Artisan::call('api-toolkit:generate');
-        $collection = json_decode(File::get(base_path('postman_collection.json')), true);
-        $this->assertEquals('api/admin/test', $collection['item'][0]['name']);
+        config([
+            'api-toolkit.route_files' => [$routeFile],
+            'api-toolkit.prefix' => 'admin-api',
+        ]);
+
+        Route::get('api/ignored', function (): array {
+            return [];
+        });
+
+        $collection = $this->generateCollection();
+
+        $this->assertSame(['admin-api/records'], array_column($collection['item'], 'name'));
+    }
+
+    public function test_it_formats_route_parameters_for_postman(): void
+    {
+        Route::get('api/users/{user}', function (): array {
+            return [];
+        });
+
+        $collection = $this->generateCollection();
+        $request = $this->itemByName($collection, 'api/users/{user}')['request'];
+
+        $this->assertSame('{{base_url}}/api/users/:user', $request['url']['raw']);
+        $this->assertSame(['api', 'users', ':user'], $request['url']['path']);
+        $this->assertSame([['key' => 'user', 'value' => '']], $request['url']['variable']);
+    }
+
+    private function generateCollection(): array
+    {
+        $relativePath = 'storage/framework/testing/api-toolkit-' . Str::uuid() . '.json';
+        $path = base_path($relativePath);
+        $this->generatedFiles[] = $path;
+
+        $exitCode = Artisan::call('api-toolkit:generate', ['--output' => $relativePath]);
+
+        $this->assertSame(0, $exitCode, Artisan::output());
+        $this->assertFileExists($path);
+
+        return json_decode(File::get($path), true, 512, JSON_THROW_ON_ERROR);
+    }
+
+    private function itemByName(array $collection, string $name): array
+    {
+        foreach ($collection['item'] as $item) {
+            if ($item['name'] === $name) {
+                return $item;
+            }
+        }
+
+        $this->fail("Collection item [{$name}] was not generated.");
     }
 }
