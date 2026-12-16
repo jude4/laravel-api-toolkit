@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rules\Password;
 use JudeUfuoma\ApiToolkit\Providers\ApiToolkitServiceProvider;
 use Orchestra\Testbench\TestCase;
 
@@ -18,6 +19,7 @@ class ApiToolkitExampleRequest extends FormRequest
             'email' => 'required|email',
             'age' => 'required|integer|min:18',
             'subscribe' => 'boolean',
+            'password' => ['required', Password::min(12)->mixedCase()->numbers()->symbols()],
         ];
     }
 }
@@ -133,6 +135,7 @@ class GenerateApiCollectionTest extends TestCase
             'email' => 'ava@example.test',
             'age' => 29,
             'subscribe' => true,
+            'password' => 'Aa1!aaaaaaaa',
             'display_name' => 'Ava Example',
         ], json_decode($request['body']['raw'], true, 512, JSON_THROW_ON_ERROR));
         $this->assertSame('json', $request['body']['options']['raw']['language']);
