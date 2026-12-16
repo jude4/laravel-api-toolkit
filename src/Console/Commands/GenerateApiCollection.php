@@ -107,7 +107,7 @@ class GenerateApiCollection extends Command
                 }
 
                 $item = [
-                    'name' => $route->getName() ?: $route->uri(),
+                    'name' => $this->getRequestName($route, $method),
                     'request' => $request,
                 ];
                 $responses = $this->getResponseExamples($route, $request);
@@ -207,6 +207,13 @@ class GenerateApiCollection extends Command
         $segment = explode('/', $uri, 2)[0] ?? '';
 
         return $segment !== '' ? $segment : 'Root';
+    }
+
+    protected function getRequestName(RouteInstance $route, string $method): string
+    {
+        $uri = trim($route->uri(), '/');
+
+        return strtoupper($method) . ' /' . $uri;
     }
 
     protected function loadConfiguredRouteFiles(): void
