@@ -9,11 +9,14 @@ on:
 jobs:
   tests:
     runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        php: ['8.2', '8.5']
 
     steps:
-    - uses: shivammathur/setup-php@15c43e89cdef867065b0213be354c2841860869e
+    - uses: shivammathur/setup-php@f3e473d116dcccaddc5834248c87452386958240
       with:
-        php-version: '8.2'
+        php-version: ${{ matrix.php }}
     - uses: actions/checkout@v4
     - name: Install dependencies
       run: composer install --no-interaction --no-progress --prefer-dist
