@@ -113,6 +113,8 @@ To run the package test suite, use PHPUnit:
 vendor/bin/phpunit --no-coverage
 ```
 
+CI runs the suite against Laravel 9–12 using the matching Orchestra Testbench major version.
+
 ### Contributing
 We welcome contributions! If you have suggestions or improvements, please fork the repository and submit a pull request.
 If you find any bugs or want to add a feature, please create an issue on GitHub.

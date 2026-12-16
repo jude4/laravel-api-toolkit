@@ -8,17 +8,45 @@ on:
 
 jobs:
   tests:
+    name: Laravel ${{ matrix.laravel }} / PHP ${{ matrix.php }}
     runs-on: ubuntu-latest
     strategy:
+      fail-fast: false
       matrix:
-        php: ['8.2', '8.5']
+        include:
+          # Legacy Laravel targets are used only to verify package compatibility.
+          - php: '8.0'
+            laravel: '9'
+            testbench: '^7.50'
+            allow_eol_framework: true
+          - php: '8.1'
+            laravel: '10'
+            testbench: '^8.31'
+            allow_eol_framework: true
+          - php: '8.2'
+            laravel: '11'
+            testbench: '^9.9'
+            allow_eol_framework: true
+          - php: '8.5'
+            laravel: '12'
+            testbench: '^10.2'
+            allow_eol_framework: false
 
     steps:
     - uses: shivammathur/setup-php@f3e473d116dcccaddc5834248c87452386958240
       with:
         php-version: ${{ matrix.php }}
     - uses: actions/checkout@v4
-    - name: Install dependencies
-      run: composer install --no-interaction --no-progress --prefer-dist
+    - name: Install matching dependencies
+      env:
+        TESTBENCH_CONSTRAINT: ${{ matrix.testbench }}
+        ALLOW_EOL_FRAMEWORK: ${{ matrix.allow_eol_framework }}
+      run: |
+        composer_args=(--no-interaction --no-progress --prefer-dist --with "orchestra/testbench:${TESTBENCH_CONSTRAINT}")
+        if [[ "${ALLOW_EOL_FRAMEWORK}" == "true" ]]; then
+          # Laravel 9-11 are EOL; bypass advisory blocking only for these isolated compatibility checks.
+          composer_args+=(--no-security-blocking)
+        fi
+        composer update "${composer_args[@]}"
     - name: Run package tests
-      run: vendor/bin/phpunit --no-coverage
+      run: vendor/bin/phpunit --no-configuration --bootstrap vendor/autoload.php --no-coverage tests
