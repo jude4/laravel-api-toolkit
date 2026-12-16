@@ -4,6 +4,11 @@
 
 ApiToolkit generates an importable Postman collection from your Laravel routes. It can include route descriptions, documented query and body parameters, FormRequest-based sample bodies, and authentication headers.
 
+## Requirements
+
+- PHP `^8.0` (PHP 8.x), subject to the PHP version required by the Laravel version in your application.
+- Laravel 9 through 12.
+
 ## Features
 
 - Automatically generates a Postman collection from Laravel API routes.
@@ -50,7 +55,7 @@ Publish the config file if you want to change the route files or prefix:
 php artisan vendor:publish --tag=api-toolkit-config
 ```
 
-The config contains `route_files` (additional files under `routes/` to load), `prefix` (the URI prefix to include), and `group_by` (how to organize requests into Postman folders). Set `prefix` to an empty string to include every registered route.
+The config contains `route_files` (additional files under `routes/` to load), `prefix` (the URI prefix to include), `group_by` (how to organize requests into Postman folders), and `exclude` (routes to omit). `route_files` defaults to an empty array because Laravel normally loads its route files when the application starts; list only additional files that your application does not already load. Set `prefix` to an empty string to include every registered route.
 
 `group_by` defaults to `controller`. Use `prefix` to group by the first URI segment after the configured prefix, such as `v1` or `v2`, or set it to `none` to keep a flat list. Closure routes grouped by controller use their first URI segment as a fallback.
 
@@ -74,11 +79,27 @@ Put `@urlParam`, `@queryParam`, and `@bodyParam` tags in the controller method o
 
 For routes that use a FormRequest, a `@bodyParam` with an explicit `Example:` overrides the sample inferred from its validation rule. Documented body parameters with examples are also included if they are not in the FormRequest rules. Tags without examples leave inferred values unchanged.
 
+For example, document a request body like this:
+
+```php
+/**
+ * Create a user.
+ *
+ * @bodyParam name string required The user's name. Example: Ava Example
+ * @bodyParam age integer required The user's age. Example: 29
+ */
+public function store(StoreUserRequest $request)
+{
+    // ...
+}
+```
+
 ```php
 /**
  * Return one user.
  *
  * @urlParam user integer required The user ID. Example: 42
+ * @queryParam include string Related data to include. Example: profile
  */
 public function show()
 {
@@ -107,13 +128,38 @@ public function show()
 
 ### Testing
 
-To run the package test suite, use PHPUnit:
+From a repository checkout, install the development dependencies once from the package root:
+
+```bash
+composer install
+```
+
+Then run the tests from the package root. On macOS, Linux, or Git Bash:
 
 ```bash
 vendor/bin/phpunit --no-coverage
 ```
 
-CI runs the suite against Laravel 9–12 using the matching Orchestra Testbench major version.
+On Windows Command Prompt:
+
+```cmd
+vendor\bin\phpunit.bat --no-coverage
+```
+
+On PowerShell:
+
+```powershell
+.\vendor\bin\phpunit --no-coverage
+```
+
+CI tests each declared Laravel version with its matching Orchestra Testbench release:
+
+| Laravel | Testbench | CI PHP |
+| --- | --- | --- |
+| 9 | `^7.50` | 8.0 |
+| 10 | `^8.31` | 8.1 |
+| 11 | `^9.9` | 8.2 |
+| 12 | `^10.2` | 8.5 |
 
 ### Contributing
 We welcome contributions! If you have suggestions or improvements, please fork the repository and submit a pull request.
