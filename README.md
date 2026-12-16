@@ -13,6 +13,7 @@ ApiToolkit generates an importable Postman collection from your Laravel routes. 
 
 - Automatically generates a Postman collection from Laravel API routes.
 - Includes registered HTTP methods, except `HEAD`.
+- Names each request with its HTTP method and full route URI, such as `GET /api/v1/users/{user}`.
 - Reads `@urlParam`, `@queryParam`, and `@bodyParam` annotations from controller methods and route closures.
 - Includes documented `@response` examples with their HTTP status and body.
 - Groups generated requests into Postman folders by controller or URI prefix.

@@ -113,7 +113,7 @@ class GenerateApiCollectionTest extends TestCase
             ->middleware('auth:sanctum');
 
         $collection = $this->generateCollection();
-        $item = $this->itemByName($collection, 'api/protected-records');
+        $item = $this->itemByName($collection, 'POST /api/protected-records');
         $request = $item['request'];
 
         $this->assertSame(
@@ -146,7 +146,7 @@ class GenerateApiCollectionTest extends TestCase
         Route::post('api/documented-records', [ApiToolkitExampleController::class, 'documentedStore']);
 
         $collection = $this->generateCollection();
-        $request = $this->itemByName($collection, 'api/documented-records')['request'];
+        $request = $this->itemByName($collection, 'POST /api/documented-records')['request'];
 
         $this->assertSame('Create a record from documented parameters.', $request['description']);
         $this->assertSame([
@@ -169,7 +169,7 @@ class GenerateApiCollectionTest extends TestCase
         );
 
         $collection = $this->generateCollection();
-        $responseExamples = $this->itemByName($collection, 'api/documented-response')['response'];
+        $responseExamples = $this->itemByName($collection, 'GET /api/documented-response')['response'];
 
         $this->assertCount(2, $responseExamples);
         $this->assertSame(200, $responseExamples[0]['code']);
@@ -182,7 +182,7 @@ class GenerateApiCollectionTest extends TestCase
         $this->assertSame(404, $responseExamples[1]['code']);
         $this->assertSame(['message' => 'User not found'], json_decode($responseExamples[1]['body'], true, 512, JSON_THROW_ON_ERROR));
 
-        $textResponse = $this->itemByName($collection, 'api/text-response')['response'][0];
+        $textResponse = $this->itemByName($collection, 'GET /api/text-response')['response'][0];
 
         $this->assertSame(400, $textResponse['code']);
         $this->assertSame('Invalid input', $textResponse['body']);
@@ -206,7 +206,7 @@ class GenerateApiCollectionTest extends TestCase
         );
 
         $collection = $this->generateCollection();
-        $request = $this->itemByName($collection, 'api/users/{user}/search')['request'];
+        $request = $this->itemByName($collection, 'GET /api/users/{user}/search')['request'];
 
         $this->assertSame([
             ['key' => 'q', 'value' => 'blue shoes', 'description' => 'Search term.'],
@@ -244,7 +244,10 @@ PHP);
 
         $collection = $this->generateCollection();
 
-        $this->assertSame(['admin-api/records'], array_column($this->requestItems($collection['item']), 'name'));
+        $this->assertSame(
+            ['GET /admin-api/records'],
+            array_column($this->requestItems($collection['item']), 'name'),
+        );
     }
 
     public function test_it_formats_route_parameters_for_postman(): void
@@ -254,7 +257,7 @@ PHP);
         });
 
         $collection = $this->generateCollection();
-        $request = $this->itemByName($collection, 'api/users/{user}')['request'];
+        $request = $this->itemByName($collection, 'GET /api/users/{user}')['request'];
 
         $this->assertSame('{{base_url}}/api/users/:user', $request['url']['raw']);
         $this->assertSame(['api', 'users', ':user'], $request['url']['path']);
@@ -266,7 +269,7 @@ PHP);
         Route::get('api/users/{user}', [ApiToolkitExampleController::class, 'show']);
 
         $collection = $this->generateCollection();
-        $request = $this->itemByName($collection, 'api/users/{user}')['request'];
+        $request = $this->itemByName($collection, 'GET /api/users/{user}')['request'];
 
         $this->assertSame('Retrieve a user.', $request['description']);
         $this->assertSame([[
@@ -285,7 +288,7 @@ PHP);
 
         $this->assertSame(['ApiToolkitExample'], array_column($collection['item'], 'name'));
         $this->assertSame(
-            ['api/users', 'api/users/{user}'],
+            ['GET /api/users', 'GET /api/users/{user}'],
             array_column($collection['item'][0]['item'], 'name'),
         );
     }
@@ -305,7 +308,7 @@ PHP);
 
         $this->assertSame(['v1', 'v2'], array_column($collection['item'], 'name'));
         $this->assertSame(
-            ['api/v1/users', 'api/v2/users'],
+            ['GET /api/v1/users', 'GET /api/v2/users'],
             array_column($this->requestItems($collection['item']), 'name'),
         );
     }
@@ -323,7 +326,10 @@ PHP);
 
         $collection = $this->generateCollection();
 
-        $this->assertSame(['api/users', 'api/posts'], array_column($collection['item'], 'name'));
+        $this->assertSame(
+            ['GET /api/users', 'GET /api/posts'],
+            array_column($collection['item'], 'name'),
+        );
     }
 
     public function test_it_excludes_routes_by_name_uri_and_middleware_patterns(): void
@@ -359,7 +365,7 @@ PHP);
 
         $collection = $this->generateCollection();
 
-        $this->assertSame(['public.index'], array_column($collection['item'], 'name'));
+        $this->assertSame(['GET /api/public'], array_column($collection['item'], 'name'));
     }
 
     private function generateCollection(): array
