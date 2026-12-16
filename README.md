@@ -6,8 +6,8 @@ ApiToolkit generates an importable Postman collection from your Laravel routes. 
 
 ## Requirements
 
-- PHP `^8.0` (PHP 8.x), subject to the PHP version required by the Laravel version in your application.
-- Laravel 9 through 12.
+- PHP `^8.0` (PHP 8.x), subject to the PHP version required by the Laravel version in your application. Laravel 13 requires PHP 8.3 or later.
+- Laravel 9 through 13.
 
 ## Features
 
@@ -160,6 +160,7 @@ CI tests each declared Laravel version with its matching Orchestra Testbench rel
 | 10 | `^8.31` | 8.1 |
 | 11 | `^9.9` | 8.2 |
 | 12 | `^10.2` | 8.5 |
+| 13 | `^11.0` | 8.6 |
 
 ### Contributing
 We welcome contributions! If you have suggestions or improvements, please fork the repository and submit a pull request.
