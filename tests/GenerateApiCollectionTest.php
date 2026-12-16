@@ -359,13 +359,13 @@ PHP);
             return [];
         })->middleware('auth:sanctum')->name('account.profile');
 
-        Route::get('api/public', function (): array {
+        Route::get('api/public-resources', function (): array {
             return [];
         })->name('public.index');
 
         $collection = $this->generateCollection();
 
-        $this->assertSame(['List Public'], array_column($collection['item'], 'name'));
+        $this->assertSame(['List Public Resources'], array_column($collection['item'], 'name'));
     }
 
     private function generateCollection(): array
