@@ -1,14 +1,16 @@
-# ApiToolkit
+<h1 align="center">ApiToolkit</h1>
+
+<p align="center">
+  <a href="https://packagist.org/packages/judeufuoma/api-toolkit"><img src="https://img.shields.io/packagist/v/judeufuoma/api-toolkit?label=stable" alt="Latest Stable Version"></a>
+  <a href="https://packagist.org/packages/judeufuoma/api-toolkit"><img src="https://img.shields.io/packagist/dt/judeufuoma/api-toolkit" alt="Downloads"></a>
+  <a href="https://github.com/jude4/laravel-api-toolkit/actions/workflows/laravel.yml"><img src="https://github.com/jude4/laravel-api-toolkit/actions/workflows/laravel.yml/badge.svg?branch=main" alt="Package tests"></a>
+  <a href="https://packagist.org/packages/judeufuoma/api-toolkit"><img src="https://img.shields.io/packagist/php-v/judeufuoma/api-toolkit" alt="PHP Version"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/packagist/l/judeufuoma/api-toolkit" alt="License"></a>
+</p>
 
 ApiToolkit is a Laravel package that generates a Postman Collection v2.1 JSON file from your application's registered API routes. The generated collection can include readable request names, route parameters, documented query and body examples, FormRequest-based sample bodies, authentication headers, and response examples.
 
 ApiToolkit generates collection files; it does not send requests to your API.
-
-[![Latest Stable Version](https://img.shields.io/packagist/v/judeufuoma/api-toolkit?label=stable)](https://packagist.org/packages/judeufuoma/api-toolkit)
-[![Downloads](https://img.shields.io/packagist/dt/judeufuoma/api-toolkit)](https://packagist.org/packages/judeufuoma/api-toolkit)
-[![Package tests](https://github.com/jude4/laravel-api-toolkit/actions/workflows/laravel.yml/badge.svg?branch=main)](https://github.com/jude4/laravel-api-toolkit/actions/workflows/laravel.yml)
-[![PHP Version](https://img.shields.io/packagist/php-v/judeufuoma/api-toolkit)](https://packagist.org/packages/judeufuoma/api-toolkit)
-[![License](https://img.shields.io/packagist/l/judeufuoma/api-toolkit)](LICENSE)
 
 ## Contents
 
