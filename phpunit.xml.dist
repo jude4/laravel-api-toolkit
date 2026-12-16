@@ -17,6 +17,7 @@
   <source
     restrictNotices="true"
     restrictWarnings="true"
+    ignoreIndirectDeprecations="true"
   >
     <include>
       <directory>src</directory>
@@ -36,6 +37,9 @@
     <junit outputFile="build/report.junit.xml"/>
   </logging>
   <php>
+    <!-- PHPUnit reports captured issues; avoid duplicate raw PHP output. -->
+    <ini name="display_errors" value="0" />
+    <ini name="log_errors" value="0" />
     <server name="APP_DEBUG" value="true" />
   </php>
 </phpunit>
