@@ -107,7 +107,7 @@ class GenerateApiCollection extends Command
                 }
 
                 $item = [
-                    'name' => $this->getRequestName($route, $method),
+                    'name' => $this->getRequestName($route, $method, $prefix),
                     'request' => $request,
                 ];
                 $responses = $this->getResponseExamples($route, $request);
@@ -193,9 +193,16 @@ class GenerateApiCollection extends Command
                 }
 
                 if ($name !== '') {
-                    return $name;
+                    return $this->formatFolderName($name);
                 }
             }
+        }
+
+        if ($groupBy === 'controller') {
+            $segments = $this->getNamingSegments($route->uri(), $prefix);
+            $segment = $segments[0] ?? '';
+
+            return $segment !== '' ? $this->formatFolderName($segment) : 'Root';
         }
 
         $uri = trim($route->uri(), '/');
@@ -209,11 +216,334 @@ class GenerateApiCollection extends Command
         return $segment !== '' ? $segment : 'Root';
     }
 
-    protected function getRequestName(RouteInstance $route, string $method): string
+    protected function formatFolderName(string $name): string
+    {
+        $name = Str::headline($name);
+
+        if (in_array(Str::lower($name), ['auth', 'authentication'], true)) {
+            return 'Authentication';
+        }
+
+        return Str::plural(Str::singular($name));
+    }
+
+    protected function getRequestName(RouteInstance $route, string $method, string $prefix): string
     {
         $uri = trim($route->uri(), '/');
+        $resource = $this->getResourceName($route, $uri, $prefix);
+        $action = $this->getControllerAction($route) ?? $this->getNamedRouteAction($route);
+        $name = $this->getRequestNameFromAction($action, $method, $resource, $uri, $prefix);
 
-        return strtoupper($method) . ' /' . $uri;
+        if ($name === null) {
+            $name = $this->getRequestNameFromUri($method, $resource, $uri, $prefix);
+        }
+
+        return $this->isAdminRoute($route, $uri, $prefix) ? 'Admin ' . $name : $name;
+    }
+
+    protected function getControllerAction(RouteInstance $route): ?string
+    {
+        $controllerAction = $route->getAction('controller');
+
+        if (! is_string($controllerAction) || ! str_contains($controllerAction, '@')) {
+            return null;
+        }
+
+        [, $action] = explode('@', $controllerAction, 2);
+
+        return $action !== '' ? $action : null;
+    }
+
+    protected function getNamedRouteAction(RouteInstance $route): ?string
+    {
+        $name = $route->getName();
+
+        if (! is_string($name) || ! str_contains($name, '.')) {
+            return null;
+        }
+
+        $segments = explode('.', $name);
+        $action = end($segments);
+
+        return is_string($action) ? $action : null;
+    }
+
+    protected function getRequestNameFromAction(
+        ?string $action,
+        string $method,
+        ?string $resource,
+        string $uri,
+        string $prefix,
+    ): ?string {
+        if ($action === null || in_array(Str::lower($action), ['__invoke', 'closure'], true)) {
+            return null;
+        }
+
+        $normalizedAction = Str::lower(preg_replace('/[^A-Za-z0-9]/', '', $action) ?? $action);
+        $resourceName = $resource !== null ? Str::headline(Str::singular($resource)) : null;
+        $pluralResource = $resourceName !== null ? Str::plural($resourceName) : null;
+
+        if (in_array($normalizedAction, ['login', 'register', 'logout', 'refreshtoken', 'refresh', 'forgotpassword', 'resetpassword'], true)) {
+            return match ($normalizedAction) {
+                'login' => 'Login',
+                'register' => 'Register',
+                'logout' => 'Logout',
+                'refreshtoken', 'refresh' => 'Refresh Token',
+                'forgotpassword' => 'Forgot Password',
+                'resetpassword' => 'Reset Password',
+            };
+        }
+
+        if (in_array($normalizedAction, ['me', 'currentuser', 'getcurrentuser'], true)) {
+            return 'Get Current User';
+        }
+
+        if (in_array($normalizedAction, ['index', 'list'], true) && $pluralResource !== null) {
+            return 'List ' . $pluralResource;
+        }
+
+        if ((in_array($normalizedAction, ['store', 'create'], true) || Str::endsWith($normalizedAction, 'store'))
+            && $resourceName !== null) {
+            return 'Create ' . $resourceName;
+        }
+
+        if (in_array($normalizedAction, ['show', 'get'], true) && $resourceName !== null) {
+            if ($this->isCurrentUserRoute($uri, $method, $prefix)) {
+                return 'Get Current User';
+            }
+
+            return 'Get ' . $resourceName . ' by ID';
+        }
+
+        if ((in_array($normalizedAction, ['update', 'edit'], true) || Str::startsWith($normalizedAction, 'update'))
+            && $resourceName !== null) {
+            $suffix = $normalizedAction === 'update'
+                ? $this->getPathSuffixAfterParameter($uri, $prefix)
+                : Str::headline(substr($action, strlen('update')));
+
+            return 'Update ' . $resourceName . ($suffix !== '' ? ' ' . $suffix : '');
+        }
+
+        if (in_array($normalizedAction, ['destroy', 'delete', 'remove'], true) && $resourceName !== null) {
+            return 'Delete ' . $resourceName;
+        }
+
+        if (in_array($normalizedAction, ['search', 'find'], true) && $pluralResource !== null) {
+            return 'Search ' . $pluralResource;
+        }
+
+        $actionLabel = Str::headline($action);
+
+        foreach (['get', 'list', 'create', 'update', 'delete', 'remove', 'search', 'upload', 'download', 'export', 'import', 'approve', 'reject', 'cancel', 'verify', 'send', 'generate'] as $verb) {
+            if (Str::startsWith($normalizedAction, $verb) && $actionLabel !== '') {
+                if ($verb === 'update' && $resourceName !== null) {
+                    $suffix = Str::headline(substr($action, strlen('update')));
+
+                    return 'Update ' . $resourceName . ($suffix !== '' ? ' ' . $suffix : '');
+                }
+
+                return $actionLabel;
+            }
+        }
+
+        if ($method === 'GET' && $resourceName === 'Report') {
+            return 'Get ' . $actionLabel . ' Report';
+        }
+
+        return null;
+    }
+
+    protected function getRequestNameFromUri(
+        string $method,
+        ?string $resource,
+        string $uri,
+        string $prefix,
+    ): string {
+        if ($this->isCurrentUserRoute($uri, $method, $prefix)) {
+            return 'Get Current User';
+        }
+
+        $resourceName = $resource !== null ? Str::headline(Str::singular($resource)) : null;
+        $pluralResource = $resourceName !== null ? Str::plural($resourceName) : null;
+        $segments = $this->getNamingSegments($uri, $prefix);
+        $lastSegment = $segments === [] ? '' : (string) end($segments);
+        $actionName = $this->getActionLabelFromPath($lastSegment);
+        $hasParameter = preg_match('/\{[^}]+\}/', $uri) === 1;
+
+        if ($actionName !== null && ($resourceName === null || $lastSegment !== $resource)) {
+            if (in_array($actionName, ['Login', 'Register', 'Logout', 'Refresh Token', 'Forgot Password', 'Reset Password'], true)) {
+                return $actionName;
+            }
+
+            if (in_array($method, ['PUT', 'PATCH'], true) && $resourceName !== null) {
+                return 'Update ' . $resourceName . ' ' . $actionName;
+            }
+
+            if ($method === 'GET' && $resourceName === 'Report') {
+                return 'Get ' . $actionName . ' Report';
+            }
+
+            if ($method === 'GET' && $pluralResource !== null) {
+                return 'Search ' . $pluralResource;
+            }
+
+            if (in_array($method, ['POST', 'PUT', 'PATCH', 'DELETE'], true)) {
+                return $actionName . ($resourceName !== null ? ' ' . $resourceName : '');
+            }
+        }
+
+        if ($resourceName === null) {
+            $label = $lastSegment !== '' ? Str::headline($lastSegment) : 'API';
+
+            return $method === 'GET' ? 'Get ' . $label : Str::headline($method) . ' ' . $label;
+        }
+
+        if (in_array($method, ['PUT', 'PATCH'], true) && $hasParameter) {
+            $suffix = $this->getPathSuffixAfterParameter($uri, $prefix);
+
+            if ($suffix !== '') {
+                return 'Update ' . $resourceName . ' ' . $suffix;
+            }
+        }
+
+        return match ($method) {
+            'GET' => $hasParameter
+                ? 'Get ' . $resourceName . ' by ID'
+                : ($this->isCollectionRoute($segments, $resourceName) ? 'List ' . $pluralResource : 'Get ' . $resourceName),
+            'POST' => 'Create ' . $resourceName,
+            'PUT', 'PATCH' => 'Update ' . $resourceName,
+            'DELETE' => 'Delete ' . $resourceName,
+            default => Str::headline($method) . ' ' . $resourceName,
+        };
+    }
+
+    protected function getResourceName(RouteInstance $route, string $uri, string $prefix): ?string
+    {
+        $segments = $this->getNamingSegments($uri, $prefix);
+        $firstSegment = $segments[0] ?? null;
+
+        if ($firstSegment !== null && preg_match('/^\{[^}]+\}$/', $firstSegment) !== 1
+            && ! in_array(Str::lower($firstSegment), ['auth', 'authentication', 'login', 'register', 'logout', 'refresh', 'forgot-password', 'reset-password'], true)) {
+            return Str::singular(Str::headline($firstSegment));
+        }
+
+        $controllerAction = $route->getAction('controller');
+
+        if (is_string($controllerAction)) {
+            $controller = str_contains($controllerAction, '@')
+                ? explode('@', $controllerAction, 2)[0]
+                : $controllerAction;
+            $name = class_basename($controller);
+
+            if (str_ends_with($name, 'Controller')) {
+                $name = substr($name, 0, -strlen('Controller'));
+            }
+
+            if ($name !== '' && ! in_array(Str::lower($name), ['auth', 'authentication'], true)) {
+                return Str::singular(Str::headline($name));
+            }
+        }
+
+        return null;
+    }
+
+    protected function getNamingSegments(string $uri, string $prefix): array
+    {
+        $segments = array_values(array_filter(explode('/', trim($uri, '/')), static fn (string $segment): bool => $segment !== ''));
+        $prefixSegments = array_values(array_filter(explode('/', trim($prefix, '/')), static fn (string $segment): bool => $segment !== ''));
+
+        if ($prefixSegments !== [] && array_slice($segments, 0, count($prefixSegments)) === $prefixSegments) {
+            $segments = array_slice($segments, count($prefixSegments));
+        }
+
+        $segments = array_values(array_filter($segments, static fn (string $segment): bool => preg_match('/^v\d+$/i', $segment) !== 1
+            && Str::lower($segment) !== 'admin'));
+        $hasAdditionalSegments = count($segments) > 1;
+
+        return array_values(array_filter($segments, static function (string $segment) use ($hasAdditionalSegments): bool {
+            return ! ($hasAdditionalSegments && Str::lower($segment) === 'user');
+        }));
+    }
+
+    protected function isCollectionRoute(array $segments, string $resourceName): bool
+    {
+        $resourceSegment = null;
+
+        foreach ($segments as $segment) {
+            if (preg_match('/^\{[^}]+\}$/', (string) $segment) !== 1) {
+                $resourceSegment = (string) $segment;
+
+                break;
+            }
+        }
+
+        return $resourceSegment !== null
+            && Str::lower(Str::headline($resourceSegment)) === Str::lower(Str::plural($resourceName));
+    }
+
+    protected function getActionLabelFromPath(string $segment): ?string
+    {
+        $normalized = Str::lower(str_replace(['-', '_'], '', $segment));
+
+        return match ($normalized) {
+            'login' => 'Login',
+            'register', 'signup' => 'Register',
+            'logout' => 'Logout',
+            'refresh', 'refreshtoken' => 'Refresh Token',
+            'forgotpassword' => 'Forgot Password',
+            'resetpassword' => 'Reset Password',
+            'search' => 'Search',
+            default => null,
+        };
+    }
+
+    protected function getPathSuffixAfterParameter(string $uri, string $prefix): string
+    {
+        $segments = $this->getNamingSegments($uri, $prefix);
+        $parameterIndex = null;
+
+        foreach ($segments as $index => $segment) {
+            if (preg_match('/^\{[^}]+\}$/', $segment) === 1) {
+                $parameterIndex = $index;
+            }
+        }
+
+        if ($parameterIndex === null) {
+            return '';
+        }
+
+        $suffix = array_slice($segments, $parameterIndex + 1);
+
+        return $suffix === [] ? '' : Str::headline(implode(' ', $suffix));
+    }
+
+    protected function isCurrentUserRoute(string $uri, string $method, string $prefix): bool
+    {
+        if ($method !== 'GET') {
+            return false;
+        }
+
+        $segments = $this->getNamingSegments($uri, $prefix);
+
+        return count($segments) === 1 && in_array(Str::lower($segments[0]), ['user', 'me', 'current-user'], true);
+    }
+
+    protected function isAdminRoute(RouteInstance $route, string $uri, string $prefix): bool
+    {
+        $controller = $route->getAction('controller');
+
+        if (is_string($controller) && str_contains(strtolower($controller), '\\admin\\')) {
+            return true;
+        }
+
+        $segments = array_values(array_filter(explode('/', trim($uri, '/')), static fn (string $segment): bool => $segment !== ''));
+        $prefixSegments = array_values(array_filter(explode('/', trim($prefix, '/')), static fn (string $segment): bool => $segment !== ''));
+
+        if ($prefixSegments !== [] && array_slice($segments, 0, count($prefixSegments)) === $prefixSegments) {
+            $segments = array_slice($segments, count($prefixSegments));
+        }
+
+        return in_array('admin', array_map(static fn (string $segment): string => Str::lower($segment), $segments), true);
     }
 
     protected function loadConfiguredRouteFiles(): void
