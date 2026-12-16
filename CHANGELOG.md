@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Handle object-based FormRequest rules such as Laravel's Password rule when generating request examples.
 - Add Laravel 13 and PHP 8.6 to package compatibility support and CI.
 - Test the package across its declared Laravel 9–13 compatibility range.
 - Add documented HTTP response examples to generated Postman requests.

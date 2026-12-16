@@ -17,7 +17,7 @@ ApiToolkit generates an importable Postman collection from your Laravel routes. 
 - Includes documented `@response` examples with their HTTP status and body.
 - Groups generated requests into Postman folders by controller or URI prefix.
 - Can exclude routes by name, URI pattern, or middleware.
-- Uses FormRequest validation rules to generate sample request bodies.
+- Uses FormRequest validation rules, including Password rule objects, to generate sample request bodies.
 - Adds bearer authorization headers for routes using `auth` middleware.
 - Outputs a JSON file that can be directly imported into Postman.
 

@@ -7,6 +7,7 @@ use Illuminate\Routing\Route as RouteInstance;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rules\Password;
 use phpDocumentor\Reflection\DocBlockFactory;
 use ReflectionFunction;
 use ReflectionFunctionAbstract;
@@ -574,11 +575,19 @@ class GenerateApiCollection extends Command
 
     protected function generateExampleFromRule(mixed $rules): mixed
     {
+        if ($rules instanceof Password) {
+            return $this->generateExampleFromPasswordRule($rules);
+        }
+
         $rules = is_array($rules) ? $rules : (is_string($rules) ? explode('|', $rules) : []);
         $names = [];
 
         foreach ($rules as $rule) {
-            if (! is_string($rule) && ! $rule instanceof Stringable) {
+            if ($rule instanceof Password) {
+                return $this->generateExampleFromPasswordRule($rule);
+            }
+
+            if (! is_string($rule) && ! ($rule instanceof Stringable)) {
                 continue;
             }
 
@@ -618,6 +627,53 @@ class GenerateApiCollection extends Command
         }
 
         return 'example_value';
+    }
+
+    protected function generateExampleFromPasswordRule(Password $rule): string
+    {
+        if (! method_exists($rule, 'appliedRules')) {
+            return 'Aa1!aaaaaaaa';
+        }
+
+        $settings = $rule->appliedRules();
+
+        if (! is_array($settings)) {
+            return 'Aa1!aaaaaaaa';
+        }
+
+        $example = '';
+
+        if ($settings['mixedCase'] ?? false) {
+            $example = 'Aa';
+        } elseif ($settings['letters'] ?? false) {
+            $example = 'a';
+        }
+
+        if ($settings['numbers'] ?? false) {
+            $example .= '1';
+        }
+
+        if ($settings['symbols'] ?? false) {
+            $example .= '!';
+        }
+
+        if ($example === '') {
+            $example = 'ExamplePass1!';
+        }
+
+        $minimumLength = max(1, (int) ($settings['min'] ?? 8));
+        $maximumLength = isset($settings['max']) ? max(1, (int) $settings['max']) : null;
+        $targetLength = max(strlen($example), $minimumLength);
+
+        if ($maximumLength !== null) {
+            $targetLength = min($targetLength, $maximumLength);
+        }
+
+        if (strlen($example) > $targetLength) {
+            $example = substr($example, 0, $targetLength);
+        }
+
+        return str_pad($example, $targetLength, 'a');
     }
 
     protected function castExample(string $example, string $type): mixed
